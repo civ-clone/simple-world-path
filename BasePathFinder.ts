@@ -13,11 +13,11 @@ import {
   instance as unitRegistryInstance,
 } from '@civ-clone/core-unit/UnitRegistry';
 import Action from '@civ-clone/core-unit/Action';
-import { Move } from '@civ-clone/library-unit/Actions';
 import ExpectedMovementCost from '@civ-clone/core-world-path/Rules/ExpectedMovementCost';
 import Impassable from '@civ-clone/core-world-path/Rules/Impassable';
 import MovementCost from '@civ-clone/core-unit/Rules/MovementCost';
 import Path from '@civ-clone/core-world-path/Path';
+import RouteStep from './RouteStep';
 import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
 
@@ -233,6 +233,9 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
    * rule it costs a turn, because a unit short of the moves spends the rest of
    * its turn trying.
    *
+   * The rules are asked about a `RouteStep`, a `Move` nobody is making, so one
+   * that costs a move by hand differently can tell (civ-clone/web-renderer#1627).
+   *
    * A search asks this once for each step it considers: a tile's neighbours
    * are costed when the tile is expanded, and each tile is expanded once, so
    * caching step costs within a search would save nothing
@@ -243,7 +246,7 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
       .process(
         MovementCost,
         this.unit(),
-        new Move(from, to, this.unit(), this._ruleRegistry) as Action
+        new RouteStep(from, to, this.unit(), this._ruleRegistry) as Action
       )
       .sort((costA: number, costB: number): number => costA - costB);
 

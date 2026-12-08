@@ -9,6 +9,8 @@ import ExpectedMovementCost from '@civ-clone/core-world-path/Rules/ExpectedMovem
 import Impassable from '@civ-clone/core-world-path/Rules/Impassable';
 import MovementCost from '@civ-clone/core-unit/Rules/MovementCost';
 import Path from '@civ-clone/core-world-path/Path';
+import { Move } from '@civ-clone/library-unit/Actions';
+import RouteStep from '../RouteStep';
 import Player from '@civ-clone/core-player/Player';
 import TileImprovementRegistry from '@civ-clone/core-tile-improvement/TileImprovementRegistry';
 import TransportRegistry from '@civ-clone/core-unit-transport/TransportRegistry';
@@ -65,6 +67,41 @@ describe('BasePathFinder', () => {
 
     expect(path instanceof Path).to.true;
     expect(path.length).to.equal(2);
+  });
+
+  // civ-clone/web-renderer#1627: a rule that costs a move by hand differently has to be able to tell a search's steps.
+  it('should ask what each step costs as a `RouteStep`, a `Move` nobody is making', async () => {
+    const rules = new RuleRegistry(),
+      asked: Action[] = [];
+
+    rules.register(
+      new MovementCost(
+        new Effect((unit: Unit, action: Action): number => {
+          asked.push(action);
+
+          return 1;
+        })
+      )
+    );
+
+    const world = await simpleRLELoader(rules)('100Gd', 10, 10),
+      unit = new Warrior(null, new Player(rules), world.get(3, 3), rules),
+      path = new BasePathFinder(
+        unit,
+        world.get(3, 3),
+        world.get(5, 3),
+        rules,
+        new CityRegistry(),
+        new UnitRegistry()
+      ).generate();
+
+    expect(path.length).to.equal(3);
+    expect(asked.length).to.be.greaterThan(0);
+    expect(asked.every((action) => action instanceof RouteStep)).to.true;
+    expect(asked.every((action) => action instanceof Move)).to.true;
+    expect(asked.some((action) => action.from() === unit.tile())).to.true;
+    // Numbered as a `Move`, as a search's steps were before, so a game's ids are what they were.
+    expect(asked.every((action) => /^Move-/.test(action.id()))).to.true;
   });
 
   it('should find a valid path avoiding water', async () => {
@@ -170,6 +207,8 @@ describe('BasePathFinder', () => {
     const world = await twoRoutes('5G');
 
     build(world, Road, direct);
+    // A Railroad is laid over a Road, and runs only where both are (civ-clone/web-renderer#1029).
+    build(world, Road, detour);
     build(world, Railroad, detour);
 
     const path = route(world, Tank);
@@ -181,6 +220,7 @@ describe('BasePathFinder', () => {
   it('should take the fewest steps when routes cost the same', async () => {
     const world = await twoRoutes('5G');
 
+    build(world, Road, [...direct, ...detour]);
     build(world, Railroad, [...direct, ...detour]);
 
     expect(coordinatesOf(route(world, Tank))).to.deep.equal(direct);
