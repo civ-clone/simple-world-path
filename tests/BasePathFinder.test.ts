@@ -100,6 +100,8 @@ describe('BasePathFinder', () => {
     expect(asked.every((action) => action instanceof RouteStep)).to.true;
     expect(asked.every((action) => action instanceof Move)).to.true;
     expect(asked.some((action) => action.from() === unit.tile())).to.true;
+    // Numbered as a `Move`, as a search's steps were before, so a game's ids are what they were.
+    expect(asked.every((action) => /^Move-/.test(action.id()))).to.true;
   });
 
   it('should find a valid path avoiding water', async () => {
