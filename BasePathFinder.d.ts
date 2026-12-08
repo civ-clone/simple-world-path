@@ -56,6 +56,9 @@ export declare class BasePathFinder
    * rule it costs a turn, because a unit short of the moves spends the rest of
    * its turn trying.
    *
+   * The rules are asked about a `RouteStep`, a `Move` nobody is making, so one
+   * that costs a move by hand differently can tell (civ-clone/web-renderer#1627).
+   *
    * A search asks this once for each step it considers: a tile's neighbours
    * are costed when the tile is expanded, and each tile is expanded once, so
    * caching step costs within a search would save nothing

@@ -6,11 +6,11 @@ const CityRegistry_1 = require("@civ-clone/core-city/CityRegistry");
 const PathFinder_1 = require("@civ-clone/core-world-path/PathFinder");
 const RuleRegistry_1 = require("@civ-clone/core-rule/RuleRegistry");
 const UnitRegistry_1 = require("@civ-clone/core-unit/UnitRegistry");
-const Actions_1 = require("@civ-clone/library-unit/Actions");
 const ExpectedMovementCost_1 = require("@civ-clone/core-world-path/Rules/ExpectedMovementCost");
 const Impassable_1 = require("@civ-clone/core-world-path/Rules/Impassable");
 const MovementCost_1 = require("@civ-clone/core-unit/Rules/MovementCost");
 const Path_1 = require("@civ-clone/core-world-path/Path");
+const RouteStep_1 = require("./RouteStep");
 /**
  * A total cost as a whole number of millionths, which is what routes are
  * compared by. A road step costs 1/3, and six of them sum to
@@ -151,6 +151,9 @@ class BasePathFinder extends PathFinder_1.PathFinder {
      * rule it costs a turn, because a unit short of the moves spends the rest of
      * its turn trying.
      *
+     * The rules are asked about a `RouteStep`, a `Move` nobody is making, so one
+     * that costs a move by hand differently can tell (civ-clone/web-renderer#1627).
+     *
      * A search asks this once for each step it considers: a tile's neighbours
      * are costed when the tile is expanded, and each tile is expanded once, so
      * caching step costs within a search would save nothing
@@ -158,7 +161,7 @@ class BasePathFinder extends PathFinder_1.PathFinder {
      */
     stepCost(from, to, movement) {
         const [cost] = this._ruleRegistry
-            .process(MovementCost_1.default, this.unit(), new Actions_1.Move(from, to, this.unit(), this._ruleRegistry))
+            .process(MovementCost_1.default, this.unit(), new RouteStep_1.default(from, to, this.unit(), this._ruleRegistry))
             .sort((costA, costB) => costA - costB);
         if (cost === undefined) {
             return 1;
