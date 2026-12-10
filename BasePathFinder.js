@@ -6,6 +6,7 @@ const CityRegistry_1 = require("@civ-clone/core-city/CityRegistry");
 const PathFinder_1 = require("@civ-clone/core-world-path/PathFinder");
 const RuleRegistry_1 = require("@civ-clone/core-rule/RuleRegistry");
 const UnitRegistry_1 = require("@civ-clone/core-unit/UnitRegistry");
+const CanEnter_1 = require("@civ-clone/core-unit/Rules/CanEnter");
 const ExpectedMovementCost_1 = require("@civ-clone/core-world-path/Rules/ExpectedMovementCost");
 const Impassable_1 = require("@civ-clone/core-world-path/Rules/Impassable");
 const MovementCost_1 = require("@civ-clone/core-unit/Rules/MovementCost");
@@ -102,11 +103,23 @@ class BasePathFinder extends PathFinder_1.PathFinder {
             .process(Impassable_1.default, this.unit(), tile, from)
             .some((impassable) => impassable);
     }
+    /**
+     * Whether a route can step onto `tile` from `from`: the unit's domain allows it, then, unless `tile` is where the route
+     * ends, no other player holds it and no `Impassable` rule blocks it, and then, wherever it is, every `CanEnter` rule
+     * (core-unit) lets the unit onto it. A square no unit may enter can't be gone to either, so the end isn't exempt from
+     * that: there is no route to it. The start is never asked about, so a unit on such a square can still leave it.
+     */
     canMoveTo(tile, from) {
+        if (!this.inDomain(tile)) {
+            return false;
+        }
         if (tile !== this.end() &&
             (this.isHeldByAnotherPlayer(tile) || this.isImpassable(tile, from))) {
             return false;
         }
+        return (0, CanEnter_1.canEnter)(this.unit(), tile, from, this._ruleRegistry);
+    }
+    inDomain(tile) {
         if (this.unit() instanceof Types_1.Air) {
             return true;
         }

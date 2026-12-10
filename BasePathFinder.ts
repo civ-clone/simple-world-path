@@ -13,6 +13,7 @@ import {
   instance as unitRegistryInstance,
 } from '@civ-clone/core-unit/UnitRegistry';
 import Action from '@civ-clone/core-unit/Action';
+import { canEnter } from '@civ-clone/core-unit/Rules/CanEnter';
 import ExpectedMovementCost from '@civ-clone/core-world-path/Rules/ExpectedMovementCost';
 import Impassable from '@civ-clone/core-world-path/Rules/Impassable';
 import MovementCost from '@civ-clone/core-unit/Rules/MovementCost';
@@ -168,7 +169,17 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
       .some((impassable: boolean): boolean => impassable);
   }
 
+  /**
+   * Whether a route can step onto `tile` from `from`: the unit's domain allows it, then, unless `tile` is where the route
+   * ends, no other player holds it and no `Impassable` rule blocks it, and then, wherever it is, every `CanEnter` rule
+   * (core-unit) lets the unit onto it. A square no unit may enter can't be gone to either, so the end isn't exempt from
+   * that: there is no route to it. The start is never asked about, so a unit on such a square can still leave it.
+   */
   private canMoveTo(tile: Tile, from: Tile): boolean {
+    if (!this.inDomain(tile)) {
+      return false;
+    }
+
     if (
       tile !== this.end() &&
       (this.isHeldByAnotherPlayer(tile) || this.isImpassable(tile, from))
@@ -176,6 +187,10 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
       return false;
     }
 
+    return canEnter(this.unit(), tile, from, this._ruleRegistry);
+  }
+
+  private inDomain(tile: Tile): boolean {
     if (this.unit() instanceof Air) {
       return true;
     }

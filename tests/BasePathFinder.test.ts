@@ -6,6 +6,7 @@ import CityRegistry from '@civ-clone/core-city/CityRegistry';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
 import ExpectedMovementCost from '@civ-clone/core-world-path/Rules/ExpectedMovementCost';
+import CanEnter from '@civ-clone/core-unit/Rules/CanEnter';
 import Impassable from '@civ-clone/core-world-path/Rules/Impassable';
 import MovementCost from '@civ-clone/core-unit/Rules/MovementCost';
 import Path from '@civ-clone/core-world-path/Path';
@@ -257,6 +258,50 @@ describe('BasePathFinder', () => {
 
     it('should still end on a blocked tile', () =>
       withImpassable([[7, 1]], async () => {
+        const world = await twoRoutes('5G');
+
+        expect(coordinatesOf(route(world))).to.deep.equal(direct);
+      }));
+  });
+
+  describe('CanEnter', () => {
+    // Keeps every unit off the tiles at `blocked`, for as long as `test` runs.
+    const withCanEnter = async (
+      blocked: [number, number][],
+      test: () => Promise<void>
+    ): Promise<void> => {
+      const rule = new CanEnter(
+        new Criterion((unit: Unit, to: Tile): boolean =>
+          blocked.some(([x, y]) => to.x() === x && to.y() === y)
+        ),
+        new Effect((): boolean => false)
+      );
+
+      ruleRegistry.register(rule);
+
+      try {
+        await test();
+      } finally {
+        ruleRegistry.unregister(rule);
+      }
+    };
+
+    it('should go round a tile a `CanEnter` rule refuses', () =>
+      withCanEnter([[4, 1]], async () => {
+        const world = await twoRoutes('5G');
+
+        expect(coordinatesOf(route(world))).to.deep.equal(detour);
+      }));
+
+    it('should find no route to a tile a `CanEnter` rule refuses', () =>
+      withCanEnter([[7, 1]], async () => {
+        const world = await twoRoutes('5G');
+
+        expect(route(world)).to.undefined;
+      }));
+
+    it('should still lead a unit off a tile a `CanEnter` rule refuses', () =>
+      withCanEnter([[1, 1]], async () => {
         const world = await twoRoutes('5G');
 
         expect(coordinatesOf(route(world))).to.deep.equal(direct);
