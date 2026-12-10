@@ -45,7 +45,14 @@ export declare class BasePathFinder
    * `from`. Like a tile held by another player, the destination is exempt.
    */
   private isImpassable;
+  /**
+   * Whether a route can step onto `tile` from `from`: the unit's domain allows it, then, unless `tile` is where the route
+   * ends, no other player holds it and no `Impassable` rule blocks it, and then, wherever it is, every `CanEnter` rule
+   * (core-unit) lets the unit onto it. A square no unit may enter can't be gone to either, so the end isn't exempt from
+   * that: there is no route to it. The start is never asked about, so a unit on such a square can still leave it.
+   */
   private canMoveTo;
+  private inDomain;
   createNode(tile: Tile, parent?: Node | null, cost?: number): Node;
   createPath(node: Node): Path;
   /**
