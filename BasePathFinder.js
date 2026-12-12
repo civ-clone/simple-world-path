@@ -11,6 +11,7 @@ const ExpectedMovementCost_1 = require("@civ-clone/core-world-path/Rules/Expecte
 const Impassable_1 = require("@civ-clone/core-world-path/Rules/Impassable");
 const MovementCost_1 = require("@civ-clone/core-unit/Rules/MovementCost");
 const Path_1 = require("@civ-clone/core-world-path/Path");
+const RouteKnowledge_1 = require("./Rules/RouteKnowledge");
 const RouteStep_1 = require("./RouteStep");
 /**
  * A total cost as a whole number of millionths, which is what routes are
@@ -74,9 +75,28 @@ class OpenSet {
 class BasePathFinder extends PathFinder_1.PathFinder {
     constructor(unit, start, end, ruleRegistry = RuleRegistry_1.instance, cityRegistry = CityRegistry_1.instance, unitRegistry = UnitRegistry_1.instance) {
         super(unit, start, end);
+        // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search, and
+        //  forgotten as the next begins.
+        this._knows = undefined;
         this._cityRegistry = cityRegistry;
         this._ruleRegistry = ruleRegistry;
         this._unitRegistry = unitRegistry;
+    }
+    /**
+     * Whether the route may not know `tile` (civ-clone/web-renderer#396): a `RouteKnowledge` rule says which squares it
+     * may know, and `tile` isn't one. The start, where the unit is, is always known. Nothing on such a square may guide
+     * the route, not its terrain, nor anything on it, nor any rule that would read it.
+     */
+    isUnknown(tile) {
+        if (this._knows === undefined) {
+            // A square is known only where every rule that answers says so.
+            const answers = this._ruleRegistry.process(RouteKnowledge_1.default, this.unit());
+            this._knows =
+                answers.length === 0
+                    ? null
+                    : (tile) => answers.every((knows) => knows(tile));
+        }
+        return this._knows !== null && tile !== this.start() && !this._knows(tile);
     }
     /**
      * Whether another player's unit or city is on `tile`. A route can't pass
@@ -110,14 +130,25 @@ class BasePathFinder extends PathFinder_1.PathFinder {
      * that: there is no route to it. The start is never asked about, so a unit on such a square can still leave it.
      */
     canMoveTo(tile, from) {
+        // A square the route may not know is taken to be one it can step onto: what is there isn't known (#396).
+        if (this.isUnknown(tile)) {
+            return true;
+        }
         if (!this.inDomain(tile)) {
             return false;
         }
-        if (tile !== this.end() &&
-            (this.isHeldByAnotherPlayer(tile) || this.isImpassable(tile, from))) {
+        if (tile !== this.end() && this.isHeldByAnotherPlayer(tile)) {
             return false;
         }
-        return (0, CanEnter_1.canEnter)(this.unit(), tile, from, this._ruleRegistry);
+        // An `Impassable` rule reads the square being left as well (whether it is land, say), so for a step from one the
+        //  route may not know it's asked as though the step began on `tile` itself, which is what the route takes that
+        //  square to be: land for a land unit, as `inDomain` has just found `tile` is.
+        const known = this.isUnknown(from) ? tile : from;
+        if (tile !== this.end() && this.isImpassable(tile, known)) {
+            return false;
+        }
+        // `CanEnter` judges only the square entered (core-unit), so it's asked wherever the step begins.
+        return (0, CanEnter_1.canEnter)(this.unit(), tile, known, this._ruleRegistry);
     }
     inDomain(tile) {
         if (this.unit() instanceof Types_1.Air) {
@@ -173,6 +204,11 @@ class BasePathFinder extends PathFinder_1.PathFinder {
      * (civ-clone/web-renderer#307).
      */
     stepCost(from, to, movement) {
+        // The `MovementCost` rules read both squares (their terrain, roads and rivers), so a step to or from one the route
+        //  may not know costs a move, whatever is there (#396).
+        if (this.isUnknown(from) || this.isUnknown(to)) {
+            return 1;
+        }
         const [cost] = this._ruleRegistry
             .process(MovementCost_1.default, this.unit(), new RouteStep_1.default(from, to, this.unit(), this._ruleRegistry))
             .sort((costA, costB) => costA - costB);
@@ -192,6 +228,8 @@ class BasePathFinder extends PathFinder_1.PathFinder {
      * distance can be said to cost at least anything.
      */
     generate() {
+        // What the route may know is asked again for each search: the player's clients can change between two (#396).
+        this._knows = undefined;
         const end = this.end(), movement = this.unit().movement().value(), open = new OpenSet(), best = new Map(), done = new Set(), startNode = this.createNode(this.start());
         open.push(startNode);
         best.set(startNode.tile, startNode);

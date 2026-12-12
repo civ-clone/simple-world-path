@@ -18,6 +18,7 @@ import ExpectedMovementCost from '@civ-clone/core-world-path/Rules/ExpectedMovem
 import Impassable from '@civ-clone/core-world-path/Rules/Impassable';
 import MovementCost from '@civ-clone/core-unit/Rules/MovementCost';
 import Path from '@civ-clone/core-world-path/Path';
+import RouteKnowledge from './Rules/RouteKnowledge';
 import RouteStep from './RouteStep';
 import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
@@ -121,6 +122,9 @@ class OpenSet {
 
 export class BasePathFinder extends PathFinder implements IBasePathFinder {
   private _cityRegistry: CityRegistry;
+  // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search, and
+  //  forgotten as the next begins.
+  private _knows: ((tile: Tile) => boolean) | null | undefined = undefined;
   private _ruleRegistry: RuleRegistry;
   private _unitRegistry: UnitRegistry;
 
@@ -137,6 +141,28 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
     this._cityRegistry = cityRegistry;
     this._ruleRegistry = ruleRegistry;
     this._unitRegistry = unitRegistry;
+  }
+
+  /**
+   * Whether the route may not know `tile` (civ-clone/web-renderer#396): a `RouteKnowledge` rule says which squares it
+   * may know, and `tile` isn't one. The start, where the unit is, is always known. Nothing on such a square may guide
+   * the route, not its terrain, nor anything on it, nor any rule that would read it.
+   */
+  private isUnknown(tile: Tile): boolean {
+    if (this._knows === undefined) {
+      // A square is known only where every rule that answers says so.
+      const answers = this._ruleRegistry.process(RouteKnowledge, this.unit());
+
+      this._knows =
+        answers.length === 0
+          ? null
+          : (tile: Tile): boolean =>
+              answers.every((knows: (tile: Tile) => boolean): boolean =>
+                knows(tile)
+              );
+    }
+
+    return this._knows !== null && tile !== this.start() && !this._knows(tile);
   }
 
   /**
@@ -176,18 +202,30 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
    * that: there is no route to it. The start is never asked about, so a unit on such a square can still leave it.
    */
   private canMoveTo(tile: Tile, from: Tile): boolean {
+    // A square the route may not know is taken to be one it can step onto: what is there isn't known (#396).
+    if (this.isUnknown(tile)) {
+      return true;
+    }
+
     if (!this.inDomain(tile)) {
       return false;
     }
 
-    if (
-      tile !== this.end() &&
-      (this.isHeldByAnotherPlayer(tile) || this.isImpassable(tile, from))
-    ) {
+    if (tile !== this.end() && this.isHeldByAnotherPlayer(tile)) {
       return false;
     }
 
-    return canEnter(this.unit(), tile, from, this._ruleRegistry);
+    // An `Impassable` rule reads the square being left as well (whether it is land, say), so for a step from one the
+    //  route may not know it's asked as though the step began on `tile` itself, which is what the route takes that
+    //  square to be: land for a land unit, as `inDomain` has just found `tile` is.
+    const known = this.isUnknown(from) ? tile : from;
+
+    if (tile !== this.end() && this.isImpassable(tile, known)) {
+      return false;
+    }
+
+    // `CanEnter` judges only the square entered (core-unit), so it's asked wherever the step begins.
+    return canEnter(this.unit(), tile, known, this._ruleRegistry);
   }
 
   private inDomain(tile: Tile): boolean {
@@ -257,6 +295,12 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
    * (civ-clone/web-renderer#307).
    */
   private stepCost(from: Tile, to: Tile, movement: number): number {
+    // The `MovementCost` rules read both squares (their terrain, roads and rivers), so a step to or from one the route
+    //  may not know costs a move, whatever is there (#396).
+    if (this.isUnknown(from) || this.isUnknown(to)) {
+      return 1;
+    }
+
     const [cost] = this._ruleRegistry
       .process(
         MovementCost,
@@ -290,6 +334,9 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
    * distance can be said to cost at least anything.
    */
   generate(): Path {
+    // What the route may know is asked again for each search: the player's clients can change between two (#396).
+    this._knows = undefined;
+
     const end = this.end(),
       movement = this.unit().movement().value(),
       open = new OpenSet(),
