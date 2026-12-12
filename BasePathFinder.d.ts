@@ -22,6 +22,7 @@ export declare class BasePathFinder
   implements IBasePathFinder
 {
   private _cityRegistry;
+  private _knows;
   private _ruleRegistry;
   private _unitRegistry;
   constructor(
@@ -32,6 +33,12 @@ export declare class BasePathFinder
     cityRegistry?: CityRegistry,
     unitRegistry?: UnitRegistry
   );
+  /**
+   * Whether the route may not know `tile` (civ-clone/web-renderer#396): a `RouteKnowledge` rule says which squares it
+   * may know, and `tile` isn't one. The start, where the unit is, is always known. Nothing on such a square may guide
+   * the route, not its terrain, nor anything on it, nor any rule that would read it.
+   */
+  private isUnknown;
   /**
    * Whether another player's unit or city is on `tile`. A route can't pass
    * through one: there is no `Move` onto it, so a journey along the route

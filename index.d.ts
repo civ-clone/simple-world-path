@@ -1,1 +1,2 @@
 import './registerPathFinders';
+import './registerRules';
