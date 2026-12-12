@@ -149,9 +149,16 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
    */
   private isUnknown(tile: Tile): boolean {
     if (this._knows === undefined) {
-      const [knows] = this._ruleRegistry.process(RouteKnowledge, this.unit());
+      // A square is known only where every rule that answers says so.
+      const answers = this._ruleRegistry.process(RouteKnowledge, this.unit());
 
-      this._knows = knows ?? null;
+      this._knows =
+        answers.length === 0
+          ? null
+          : (tile: Tile): boolean =>
+              answers.every((knows: (tile: Tile) => boolean): boolean =>
+                knows(tile)
+              );
     }
 
     return this._knows !== null && tile !== this.start() && !this._knows(tile);
@@ -207,17 +214,17 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
       return false;
     }
 
-    // The `Impassable` and `CanEnter` rules read the square being left as well (whether it is land, say), so they
-    //  aren't asked about a step from one the route may not know.
-    if (this.isUnknown(from)) {
-      return true;
-    }
+    // An `Impassable` rule reads the square being left as well (whether it is land, say), so for a step from one the
+    //  route may not know it's asked as though the step began on `tile` itself, which is what the route takes that
+    //  square to be: land for a land unit, as `inDomain` has just found `tile` is.
+    const known = this.isUnknown(from) ? tile : from;
 
-    if (tile !== this.end() && this.isImpassable(tile, from)) {
+    if (tile !== this.end() && this.isImpassable(tile, known)) {
       return false;
     }
 
-    return canEnter(this.unit(), tile, from, this._ruleRegistry);
+    // `CanEnter` judges only the square entered (core-unit), so it's asked wherever the step begins.
+    return canEnter(this.unit(), tile, known, this._ruleRegistry);
   }
 
   private inDomain(tile: Tile): boolean {

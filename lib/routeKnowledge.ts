@@ -29,6 +29,8 @@ export const routeKnowledge = (
         clients.every((client) => !(client instanceof AIClient))
       );
     }),
+    // A player has one `PlayerWorld` from when the world is built or the player is added (the rule sets' `World/built`
+    //  rules, `base-player`'s `addPlayer`); before then there is no route to plan.
     new Criterion(
       (unit: Unit): boolean =>
         playerWorldRegistry.getBy('player', unit.player()).length === 1

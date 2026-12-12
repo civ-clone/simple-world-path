@@ -1,9 +1,13 @@
 import AIClient from '@civ-clone/core-ai-client/AIClient';
 import BasePathFinder from '../BasePathFinder';
+import CanEnter from '@civ-clone/core-unit/Rules/CanEnter';
 import City from '@civ-clone/core-city/City';
 import CityRegistry from '@civ-clone/core-city/CityRegistry';
 import Client from '@civ-clone/core-client/Client';
 import ClientRegistry from '@civ-clone/core-client/ClientRegistry';
+import Criterion from '@civ-clone/core-rule/Criterion';
+import Effect from '@civ-clone/core-rule/Effect';
+import Impassable from '@civ-clone/core-world-path/Rules/Impassable';
 import Path from '@civ-clone/core-world-path/Path';
 import Player from '@civ-clone/core-player/Player';
 import PlayerWorld from '@civ-clone/core-player-world/PlayerWorld';
@@ -16,6 +20,7 @@ import UnitRegistry from '@civ-clone/core-unit/UnitRegistry';
 import { Road } from '@civ-clone/library-world/TileImprovements';
 import { Warrior } from '@civ-clone/library-unit/Units';
 import Tile from '@civ-clone/core-world/Tile';
+import Unit from '@civ-clone/core-unit/Unit';
 import World from '@civ-clone/core-world/World';
 import action from '@civ-clone/civ1-unit/Rules/Unit/action';
 import created from '@civ-clone/civ1-unit/Rules/Unit/created';
@@ -221,5 +226,55 @@ describe('routes and what the player knows', () => {
     rivalUnitAt(game, [4, 1]);
 
     expect(routeIn(game)).to.deep.equal(detour);
+  });
+  // A step from an undiscovered square onto a discovered one still asks everything about the discovered one.
+  describe('stepping out of undiscovered squares', () => {
+    const at =
+      (...squares: Coordinates[]) =>
+      (unit: Unit, to: Tile): boolean =>
+        squares.some(([x, y]) => to.x() === x && to.y() === y);
+
+    it('should not step onto discovered sea from an undiscovered square', async () => {
+      expect(routeIn(await gameOf(twoRoutes('2GO2G'), [[3, 1]]))).to.deep.equal(
+        detour
+      );
+    });
+
+    it('should not step onto another player’s unit on a discovered square from an undiscovered one', async () => {
+      const game = await gameOf(twoRoutes('5G'), [[3, 1]]);
+
+      rivalUnitAt(game, [4, 1]);
+
+      expect(routeIn(game)).to.deep.equal(detour);
+    });
+
+    it('should go round a discovered square an `Impassable` rule keeps routes off, from an undiscovered one', async () => {
+      const game = await gameOf(twoRoutes('5G'), [[3, 1]]);
+
+      game.rules.register(
+        new Impassable(
+          new Criterion(at([4, 1])),
+          new Effect((): boolean => true)
+        )
+      );
+
+      expect(routeIn(game)).to.deep.equal(detour);
+    });
+
+    it('should find no route to a discovered square no unit may enter, past undiscovered ones', async () => {
+      const game = await gameOf(twoRoutes('5G'), [
+        [6, 1],
+        [7, 2],
+      ]);
+
+      game.rules.register(
+        new CanEnter(
+          new Criterion(at([7, 1])),
+          new Effect((): boolean => false)
+        )
+      );
+
+      expect(routeIn(game)).to.null;
+    });
   });
 });

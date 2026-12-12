@@ -88,8 +88,12 @@ class BasePathFinder extends PathFinder_1.PathFinder {
      */
     isUnknown(tile) {
         if (this._knows === undefined) {
-            const [knows] = this._ruleRegistry.process(RouteKnowledge_1.default, this.unit());
-            this._knows = knows !== null && knows !== void 0 ? knows : null;
+            // A square is known only where every rule that answers says so.
+            const answers = this._ruleRegistry.process(RouteKnowledge_1.default, this.unit());
+            this._knows =
+                answers.length === 0
+                    ? null
+                    : (tile) => answers.every((knows) => knows(tile));
         }
         return this._knows !== null && tile !== this.start() && !this._knows(tile);
     }
@@ -135,15 +139,15 @@ class BasePathFinder extends PathFinder_1.PathFinder {
         if (tile !== this.end() && this.isHeldByAnotherPlayer(tile)) {
             return false;
         }
-        // The `Impassable` and `CanEnter` rules read the square being left as well (whether it is land, say), so they
-        //  aren't asked about a step from one the route may not know.
-        if (this.isUnknown(from)) {
-            return true;
-        }
-        if (tile !== this.end() && this.isImpassable(tile, from)) {
+        // An `Impassable` rule reads the square being left as well (whether it is land, say), so for a step from one the
+        //  route may not know it's asked as though the step began on `tile` itself, which is what the route takes that
+        //  square to be: land for a land unit, as `inDomain` has just found `tile` is.
+        const known = this.isUnknown(from) ? tile : from;
+        if (tile !== this.end() && this.isImpassable(tile, known)) {
             return false;
         }
-        return (0, CanEnter_1.canEnter)(this.unit(), tile, from, this._ruleRegistry);
+        // `CanEnter` judges only the square entered (core-unit), so it's asked wherever the step begins.
+        return (0, CanEnter_1.canEnter)(this.unit(), tile, known, this._ruleRegistry);
     }
     inDomain(tile) {
         if (this.unit() instanceof Types_1.Air) {
