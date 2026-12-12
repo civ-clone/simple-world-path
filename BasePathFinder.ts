@@ -122,7 +122,8 @@ class OpenSet {
 
 export class BasePathFinder extends PathFinder implements IBasePathFinder {
   private _cityRegistry: CityRegistry;
-  // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search.
+  // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search, and
+  //  forgotten as the next begins.
   private _knows: ((tile: Tile) => boolean) | null | undefined = undefined;
   private _ruleRegistry: RuleRegistry;
   private _unitRegistry: UnitRegistry;
@@ -333,6 +334,9 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
    * distance can be said to cost at least anything.
    */
   generate(): Path {
+    // What the route may know is asked again for each search: the player's clients can change between two (#396).
+    this._knows = undefined;
+
     const end = this.end(),
       movement = this.unit().movement().value(),
       open = new OpenSet(),

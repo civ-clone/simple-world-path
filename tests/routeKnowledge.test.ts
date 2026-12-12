@@ -62,6 +62,7 @@ describe('routes and what the player knows', () => {
     cities: CityRegistry;
     units: UnitRegistry;
     tileImprovements: TileImprovementRegistry;
+    clients: ClientRegistry;
     player: Player;
   };
 
@@ -112,7 +113,7 @@ describe('routes and what the player knows', () => {
       clients.register(new AIClient(player));
     }
 
-    return { world, rules, cities, units, tileImprovements, player };
+    return { world, rules, cities, units, tileImprovements, clients, player };
   };
 
   const routeIn = (
@@ -227,6 +228,30 @@ describe('routes and what the player knows', () => {
 
     expect(routeIn(game)).to.deep.equal(detour);
   });
+  it('should ask again for each search what the route may know', async () => {
+    const game = await gameOf(twoRoutes('5G'), [[4, 1]], 'none'),
+      start = game.world.get(1, 1),
+      unit = new Warrior(null, game.player, start, game.rules);
+
+    game.units.register(unit);
+    rivalUnitAt(game, [4, 1]);
+
+    const finder = new BasePathFinder(
+      unit,
+      start,
+      game.world.get(7, 1),
+      game.rules,
+      game.cities,
+      game.units
+    );
+
+    expect(coordinatesOf(finder.generate())).to.deep.equal(detour);
+
+    game.clients.register(new Client(game.player));
+
+    expect(coordinatesOf(finder.generate())).to.deep.equal(direct);
+  });
+
   // A step from an undiscovered square onto a discovered one still asks everything about the discovered one.
   describe('stepping out of undiscovered squares', () => {
     const at =

@@ -75,7 +75,8 @@ class OpenSet {
 class BasePathFinder extends PathFinder_1.PathFinder {
     constructor(unit, start, end, ruleRegistry = RuleRegistry_1.instance, cityRegistry = CityRegistry_1.instance, unitRegistry = UnitRegistry_1.instance) {
         super(unit, start, end);
-        // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search.
+        // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search, and
+        //  forgotten as the next begins.
         this._knows = undefined;
         this._cityRegistry = cityRegistry;
         this._ruleRegistry = ruleRegistry;
@@ -227,6 +228,8 @@ class BasePathFinder extends PathFinder_1.PathFinder {
      * distance can be said to cost at least anything.
      */
     generate() {
+        // What the route may know is asked again for each search: the player's clients can change between two (#396).
+        this._knows = undefined;
         const end = this.end(), movement = this.unit().movement().value(), open = new OpenSet(), best = new Map(), done = new Set(), startNode = this.createNode(this.start());
         open.push(startNode);
         best.set(startNode.tile, startNode);
