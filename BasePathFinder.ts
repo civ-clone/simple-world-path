@@ -279,24 +279,17 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
   }
 
   /**
-   * What stepping from `from` to `to` is worth to a route. That's what the
-   * `MovementCost` rules say, unless it's more than `movement` (a whole turn's
-   * moves). Then entering the tile can take more than one attempt, and the
-   * `ExpectedMovementCost` rules say what it's worth on average. With no such
-   * rule it costs a turn, because a unit short of the moves spends the rest of
-   * its turn trying.
+   * What stepping from `from` to `to` costs in moves, as the `MovementCost`
+   * rules say for a `RouteStep` (so one that costs a move by hand differently
+   * can tell, civ-clone/web-renderer#1627), before `stepCost` weighs a step
+   * dearer than a whole turn. A step to or from a tile the route may not know
+   * costs a move: the rules read both tiles' terrain, roads and rivers
+   * (civ-clone/web-renderer#396). So does a step no rule prices.
    *
-   * The rules are asked about a `RouteStep`, a `Move` nobody is making, so one
-   * that costs a move by hand differently can tell (civ-clone/web-renderer#1627).
-   *
-   * A search asks this once for each step it considers: a tile's neighbours
-   * are costed when the tile is expanded, and each tile is expanded once, so
-   * caching step costs within a search would save nothing
-   * (civ-clone/web-renderer#307).
+   * Public so that what walks a route found here (an estimate of its turns,
+   * civ-clone/web-renderer#2290) prices each step as the search did.
    */
-  private stepCost(from: Tile, to: Tile, movement: number): number {
-    // The `MovementCost` rules read both squares (their terrain, roads and rivers), so a step to or from one the route
-    //  may not know costs a move, whatever is there (#396).
+  stepMovementCost(from: Tile, to: Tile): number {
     if (this.isUnknown(from) || this.isUnknown(to)) {
       return 1;
     }
@@ -309,9 +302,24 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
       )
       .sort((costA: number, costB: number): number => costA - costB);
 
-    if (cost === undefined) {
-      return 1;
-    }
+    return cost ?? 1;
+  }
+
+  /**
+   * What stepping from `from` to `to` is worth to a route. That's what
+   * `stepMovementCost` says, unless it's more than `movement` (a whole turn's
+   * moves). Then entering the tile can take more than one attempt, and the
+   * `ExpectedMovementCost` rules say what it's worth on average. With no such
+   * rule it costs a turn, because a unit short of the moves spends the rest of
+   * its turn trying.
+   *
+   * A search asks this once for each step it considers: a tile's neighbours
+   * are costed when the tile is expanded, and each tile is expanded once, so
+   * caching step costs within a search would save nothing
+   * (civ-clone/web-renderer#307).
+   */
+  private stepCost(from: Tile, to: Tile, movement: number): number {
+    const cost = this.stepMovementCost(from, to);
 
     if (movement <= 0 || cost <= movement) {
       return cost;

@@ -218,6 +218,41 @@ describe('BasePathFinder', () => {
     expect(path.movementCost()).to.equal(0);
   });
 
+  // civ-clone/web-renderer#2290: what walks a route found here prices its steps the same way.
+  it('should say what each step of a route costs in moves', async () => {
+    const world = await twoRoutes('5M');
+
+    build(world, Road, detour);
+
+    const unit = new Tank(
+        null,
+        new Player(ruleRegistry),
+        world.get(1, 1),
+        ruleRegistry
+      ),
+      pathFinder = new BasePathFinder(
+        unit,
+        world.get(1, 1),
+        world.get(7, 1),
+        ruleRegistry
+      ),
+      path = pathFinder.generate(),
+      tiles = path.entries(),
+      costs = tiles
+        .slice(1)
+        .map((tile: Tile, index: number): number =>
+          pathFinder.stepMovementCost(tiles[index], tile)
+        );
+
+    expect(costs.reduce((total, cost) => total + cost, 0)).to.be.closeTo(
+      path.movementCost(),
+      1e-9
+    );
+    expect(
+      pathFinder.stepMovementCost(world.get(1, 1), world.get(2, 1))
+    ).to.equal(3);
+  });
+
   it('should take the fewest steps when routes cost the same', async () => {
     const world = await twoRoutes('5G');
 
