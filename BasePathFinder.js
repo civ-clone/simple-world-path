@@ -162,6 +162,23 @@ class BasePathFinder extends PathFinder_1.PathFinder {
         }
         return false;
     }
+    /**
+     * Whether the unit can never step onto where the route ends, from any tile
+     * beside it: its domain is wrong, or a `CanEnter` rule refuses it. Asked
+     * before a search, which would otherwise look over everywhere the unit can
+     * reach before finding that out (civ-clone/web-renderer#2292). It asks what
+     * the search's last step would, so it never refuses an end the search could
+     * reach: not one the route may not know, nor one another player holds or an
+     * `Impassable` rule blocks. One tile that would do is enough, so it's
+     * usually a single check.
+     */
+    isEndClosed() {
+        const end = this.end();
+        return (end !== this.start() &&
+            !end
+                .getNeighbours()
+                .some((from) => this.canMoveTo(end, from)));
+    }
     createNode(tile, parent = null, cost = 0) {
         var _a;
         const totalCost = ((_a = parent === null || parent === void 0 ? void 0 : parent.totalCost) !== null && _a !== void 0 ? _a : 0) + cost;
@@ -237,6 +254,9 @@ class BasePathFinder extends PathFinder_1.PathFinder {
     generate() {
         // What the route may know is asked again for each search: the player's clients can change between two (#396).
         this._knows = undefined;
+        if (this.isEndClosed()) {
+            return undefined;
+        }
         const end = this.end(), movement = this.unit().movement().value(), open = new OpenSet(), best = new Map(), done = new Set(), startNode = this.createNode(this.start());
         open.push(startNode);
         best.set(startNode.tile, startNode);
