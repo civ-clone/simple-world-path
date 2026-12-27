@@ -478,6 +478,48 @@ describe('BasePathFinder', () => {
     }
   });
 
+  // civ-clone/web-renderer#2292
+  it('should give up at once on a tile the unit can never enter', async () => {
+    let costed = 0;
+
+    const cost = new MovementCost(
+        new Criterion((): boolean => {
+          costed++;
+
+          return false;
+        })
+      ),
+      refused = new CanEnter(
+        new Criterion((unit: Unit, to: Tile): boolean => to.x() === 7),
+        new Effect((): boolean => false)
+      ),
+      world = await twoRoutes('5G'),
+      start = world.get(1, 1),
+      unit = new Warrior(null, new Player(ruleRegistry), start, ruleRegistry),
+      routeTo = (end: Tile): Path =>
+        new BasePathFinder(unit, start, end, ruleRegistry).generate();
+
+    ruleRegistry.register(cost, refused);
+
+    try {
+      // The sea.
+      expect(routeTo(world.get(4, 2))).to.undefined;
+      expect(costed).to.equal(0);
+
+      // Land a `CanEnter` rule keeps every unit off.
+      expect(routeTo(world.get(7, 1))).to.undefined;
+      expect(costed).to.equal(0);
+
+      // Where it is already, whatever it is.
+      ruleRegistry.unregister(refused);
+      ruleRegistry.register(new CanEnter(new Effect((): boolean => false)));
+
+      expect(coordinatesOf(routeTo(start))).to.deep.equal([[1, 1]]);
+    } finally {
+      ruleRegistry.unregister(cost, ...ruleRegistry.get(CanEnter));
+    }
+  });
+
   describe('another player on the way', () => {
     // A route through another player's unit or city stops there, because there is no `Move` onto it, so it goes around
     // them (civ-clone/web-renderer#357).
