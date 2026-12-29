@@ -122,6 +122,7 @@ class OpenSet {
 
 export class BasePathFinder extends PathFinder implements IBasePathFinder {
   private _cityRegistry: CityRegistry;
+  private _explored: ReadonlySet<Tile> | null = null;
   // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search, and
   //  forgotten as the next begins.
   private _knows: ((tile: Tile) => boolean) | null | undefined = undefined;
@@ -356,6 +357,10 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
     return expected ?? movement;
   }
 
+  explored(): ReadonlySet<Tile> | null {
+    return this._explored;
+  }
+
   /**
    * The cheapest route by movement cost (uniform-cost search), taking the
    * fewest steps among routes that cost the same, or `undefined` if there is
@@ -365,6 +370,7 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
   generate(): Path {
     // What the route may know is asked again for each search: the player's clients can change between two (#396).
     this._knows = undefined;
+    this._explored = null;
 
     if (this.isEndClosed()) {
       return undefined as unknown as Path;
@@ -413,6 +419,8 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
         }
       });
     }
+
+    this._explored = done;
 
     return undefined as unknown as Path;
   }
