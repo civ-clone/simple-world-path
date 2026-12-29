@@ -35,6 +35,7 @@ export type Node = {
 };
 
 interface IBasePathFinder extends IPathFinder {
+  explored(): ReadonlySet<Tile> | null;
   createNode(tile: Tile, parent: Node | null, cost: number): Node;
   createPath(node: Node): Path;
 }
@@ -122,6 +123,7 @@ class OpenSet {
 
 export class BasePathFinder extends PathFinder implements IBasePathFinder {
   private _cityRegistry: CityRegistry;
+  private _explored: Set<Tile> | null = null;
   // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search, and
   //  forgotten as the next begins.
   private _knows: ((tile: Tile) => boolean) | null | undefined = undefined;
@@ -365,6 +367,7 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
   generate(): Path {
     // What the route may know is asked again for each search: the player's clients can change between two (#396).
     this._knows = undefined;
+    this._explored = null;
 
     if (this.isEndClosed()) {
       return undefined as unknown as Path;
@@ -414,7 +417,21 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
       });
     }
 
+    this._explored = done;
+
     return undefined as unknown as Path;
+  }
+
+  /**
+   * After a search that found no route: every tile the unit can stand on along
+   * any route from the start, the start included (civ-clone/web-renderer#1133).
+   * With nothing moved since, there is no route either to a tile beside none
+   * of them, so whoever tries one end after another needn't search for those.
+   * `null` before a search, after one that found a route, and where the end
+   * could never be stepped onto, which is known without a search.
+   */
+  explored(): ReadonlySet<Tile> | null {
+    return this._explored;
   }
 }
 

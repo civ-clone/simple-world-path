@@ -14,6 +14,7 @@ export type Node = {
   steps: number;
 };
 interface IBasePathFinder extends IPathFinder {
+  explored(): ReadonlySet<Tile> | null;
   createNode(tile: Tile, parent: Node | null, cost: number): Node;
   createPath(node: Node): Path;
 }
@@ -22,6 +23,7 @@ export declare class BasePathFinder
   implements IBasePathFinder
 {
   private _cityRegistry;
+  private _explored;
   private _knows;
   private _ruleRegistry;
   private _unitRegistry;
@@ -106,5 +108,14 @@ export declare class BasePathFinder
    * distance can be said to cost at least anything.
    */
   generate(): Path;
+  /**
+   * After a search that found no route: every tile the unit can stand on along
+   * any route from the start, the start included (civ-clone/web-renderer#1133).
+   * With nothing moved since, there is no route either to a tile beside none
+   * of them, so whoever tries one end after another needn't search for those.
+   * `null` before a search, after one that found a route, and where the end
+   * could never be stepped onto, which is known without a search.
+   */
+  explored(): ReadonlySet<Tile> | null;
 }
 export default BasePathFinder;

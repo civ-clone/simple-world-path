@@ -645,4 +645,58 @@ describe('BasePathFinder', () => {
       expect(path).to.deep.equal(direct);
     });
   });
+
+  describe('explored (civ-clone/web-renderer#1133)', () => {
+    // Three rows of Grassland, with a wall of Ocean at x = 4 and, the world being round, at x = 9.
+    const search = async (endX: number, endY: number, blocked = true) => {
+      const world = await simpleWorldLoader(
+          (blocked ? '4GO4GO' : '10G').repeat(3),
+          3,
+          10
+        ),
+        unit = new Warrior(
+          null,
+          new Player(ruleRegistry),
+          world.get(1, 1),
+          ruleRegistry
+        ),
+        pathFinder = new BasePathFinder(
+          unit,
+          unit.tile(),
+          world.get(endX, endY),
+          ruleRegistry,
+          cityRegistry,
+          unitRegistry
+        );
+
+      expect(pathFinder.explored()).to.equal(null);
+
+      return { path: pathFinder.generate(), pathFinder, world };
+    };
+
+    it('should be everywhere the unit can go, once a search has found no route', async () => {
+      const { path, pathFinder, world } = await search(6, 1);
+
+      expect(path).to.equal(undefined);
+      expect(
+        world
+          .entries()
+          .filter((tile) => pathFinder.explored()!.has(tile))
+          .map((tile) => `${tile.x()},${tile.y()}`)
+          .sort()
+      ).to.deep.equal(
+        [0, 1, 2, 3].flatMap((x) => [0, 1, 2].map((y) => `${x},${y}`)).sort()
+      );
+    });
+
+    it('should be nothing after a search that found a route, or one never made', async () => {
+      const found = await search(6, 1, false),
+        closed = await search(4, 1);
+
+      expect(found.path).to.be.instanceOf(Path);
+      expect(found.pathFinder.explored()).to.equal(null);
+      expect(closed.path).to.equal(undefined);
+      expect(closed.pathFinder.explored()).to.equal(null);
+    });
+  });
 });
