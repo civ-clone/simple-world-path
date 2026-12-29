@@ -22,6 +22,7 @@ export declare class BasePathFinder
   implements IBasePathFinder
 {
   private _cityRegistry;
+  private _explored;
   private _knows;
   private _ruleRegistry;
   private _unitRegistry;
@@ -99,6 +100,7 @@ export declare class BasePathFinder
    * (civ-clone/web-renderer#307).
    */
   private stepCost;
+  explored(): ReadonlySet<Tile> | null;
   /**
    * The cheapest route by movement cost (uniform-cost search), taking the
    * fewest steps among routes that cost the same, or `undefined` if there is

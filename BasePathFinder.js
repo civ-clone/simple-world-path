@@ -75,6 +75,7 @@ class OpenSet {
 class BasePathFinder extends PathFinder_1.PathFinder {
     constructor(unit, start, end, ruleRegistry = RuleRegistry_1.instance, cityRegistry = CityRegistry_1.instance, unitRegistry = UnitRegistry_1.instance) {
         super(unit, start, end);
+        this._explored = null;
         // Which squares this search may know, as `RouteKnowledge` says, or `null` for all of them. Asked once per search, and
         //  forgotten as the next begins.
         this._knows = undefined;
@@ -245,6 +246,9 @@ class BasePathFinder extends PathFinder_1.PathFinder {
         const [expected] = this._ruleRegistry.process(ExpectedMovementCost_1.default, this.unit(), cost, movement);
         return expected !== null && expected !== void 0 ? expected : movement;
     }
+    explored() {
+        return this._explored;
+    }
     /**
      * The cheapest route by movement cost (uniform-cost search), taking the
      * fewest steps among routes that cost the same, or `undefined` if there is
@@ -254,6 +258,7 @@ class BasePathFinder extends PathFinder_1.PathFinder {
     generate() {
         // What the route may know is asked again for each search: the player's clients can change between two (#396).
         this._knows = undefined;
+        this._explored = null;
         if (this.isEndClosed()) {
             return undefined;
         }
@@ -282,6 +287,7 @@ class BasePathFinder extends PathFinder_1.PathFinder {
                 }
             });
         }
+        this._explored = done;
         return undefined;
     }
 }

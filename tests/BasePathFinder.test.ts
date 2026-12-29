@@ -10,6 +10,8 @@ import CanEnter from '@civ-clone/core-unit/Rules/CanEnter';
 import Impassable from '@civ-clone/core-world-path/Rules/Impassable';
 import MovementCost from '@civ-clone/core-unit/Rules/MovementCost';
 import Path from '@civ-clone/core-world-path/Path';
+import PathFinder from '@civ-clone/core-world-path/PathFinder';
+import PathFinderRegistry from '@civ-clone/core-world-path/PathFinderRegistry';
 import { Move } from '@civ-clone/library-unit/Actions';
 import RouteStep from '../RouteStep';
 import Player from '@civ-clone/core-player/Player';
@@ -643,6 +645,153 @@ describe('BasePathFinder', () => {
       });
 
       expect(path).to.deep.equal(direct);
+    });
+  });
+
+  // What a failed search covered, so that whoever is choosing between destinations needn't search for each.
+  describe('explored', () => {
+    // Grass and sea, some of it held by a rival and some impassable, drawn afresh for each seed.
+    const drawn = async (seed: number) => {
+      let state = seed;
+
+      const random = (): number => {
+          state = (state * 48271) % 2147483647;
+
+          return state / 2147483647;
+        },
+        rules = new RuleRegistry(),
+        rle = Array.from({ length: 100 }, () =>
+          random() < 0.25 ? '1O' : '1G'
+        ).join(''),
+        world = await simpleRLELoader(rules)(rle, 10, 10),
+        units = new UnitRegistry(),
+        player = new Player(rules),
+        rival = new Player(rules),
+        closed = new Set<Tile>(),
+        start = world.entries().find((tile) => tile.isLand())!,
+        unit = new Warrior(null, player, start, rules);
+
+      world.entries().forEach((tile: Tile): void => {
+        if (tile === start || !tile.isLand()) {
+          return;
+        }
+
+        const roll = random();
+
+        if (roll < 0.25) {
+          units.register(new Warrior(null, rival, tile, rules));
+        } else if (roll < 0.35) {
+          closed.add(tile);
+        }
+      });
+
+      rules.register(
+        new Impassable(
+          new Criterion((unit: Unit, tile: Tile): boolean => closed.has(tile)),
+          new Effect((): boolean => true)
+        )
+      );
+
+      return {
+        world,
+        search: (end: Tile): [Path, ReadonlySet<Tile> | null] => {
+          const finder = new BasePathFinder(
+            unit,
+            start,
+            end,
+            rules,
+            new CityRegistry(),
+            units
+          );
+
+          return [finder.generate(), finder.explored()];
+        },
+      };
+    };
+
+    it('should say after a search that failed exactly where another could end: on one of its tiles, or beside one', async () => {
+      let failed = 0,
+        found = 0;
+
+      for (let seed = 1; seed <= 100; seed++) {
+        const { search, world } = await drawn(seed),
+          land = world.entries().filter((tile) => tile.isLand()),
+          searches = land.map((tile) => search(tile)),
+          explored = searches.find(([, explored]) => explored !== null)?.[1];
+
+        if (!explored) {
+          continue;
+        }
+
+        land.forEach((tile: Tile, i: number): void => {
+          const near =
+            explored.has(tile) ||
+            tile.getNeighbours().some((from) => explored.has(from));
+
+          near ? found++ : failed++;
+
+          expect(
+            searches[i][0] !== undefined,
+            `${seed}: ${tile.id()}`
+          ).to.equal(near);
+        });
+      }
+
+      expect(failed).to.be.greaterThan(100);
+      expect(found).to.be.greaterThan(100);
+    });
+
+    it('should be passed on by `Path.search` when every path finder says, all of it together', async () => {
+      const world = await simpleWorldLoader('2G2O2G2O2G', 1, 10),
+        unit = new Warrior(
+          null,
+          new Player(ruleRegistry),
+          world.get(0, 0),
+          ruleRegistry
+        ),
+        far = world.get(5, 0),
+        search = (...finders: (typeof PathFinder)[]) => {
+          const registry = new PathFinderRegistry();
+
+          registry.register(...finders);
+
+          return Path.search(unit, unit.tile(), far, registry);
+        };
+
+      // Says one tile more than `BasePathFinder` does.
+      class Further extends BasePathFinder {
+        explored(): ReadonlySet<Tile> | null {
+          return new Set([world.get(4, 0)]);
+        }
+      }
+
+      class Silent extends BasePathFinder {
+        explored(): null {
+          return null;
+        }
+      }
+
+      const { path, explored } = search(BasePathFinder);
+
+      expect(path).to.equal(undefined);
+      expect(explored!.has(world.get(1, 0))).to.equal(true);
+      expect(explored!.has(world.get(4, 0))).to.equal(false);
+
+      const both = search(BasePathFinder, Further).explored!;
+
+      expect(both.has(world.get(1, 0)) && both.has(world.get(4, 0))).to.equal(
+        true
+      );
+      expect(search(BasePathFinder, Silent).explored).to.equal(null);
+      expect(search().explored).to.equal(null);
+    });
+
+    it('should say nothing after a search that found a route', async () => {
+      const { search, world } = await drawn(1),
+        start = world.entries().find((tile) => tile.isLand())!;
+
+      expect(search(start)[0]).to.be.instanceof(Path);
+      expect(search(start)[1]).to.equal(null);
     });
   });
 });
