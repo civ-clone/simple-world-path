@@ -22,6 +22,7 @@ import RouteKnowledge from './Rules/RouteKnowledge';
 import RouteStep from './RouteStep';
 import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
+import { isSeenBy } from '@civ-clone/base-unit-seen/lib/seen';
 
 export type Node = {
   tile: Tile;
@@ -172,6 +173,9 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
    * would stop there (an aircraft sent home past a rival city stopped short and
    * ran out of fuel, civ-clone/web-renderer#357). The destination is exempt,
    * so a route can still lead to something to attack, trade with or visit.
+   *
+   * Not for a unit the rules hide from the player (`Seen`: a submarine nobody
+   * has found): a route that went round it would show that it was there.
    */
   private isHeldByAnotherPlayer(tile: Tile): boolean {
     const player = this.unit().player(),
@@ -183,7 +187,11 @@ export class BasePathFinder extends PathFinder implements IBasePathFinder {
 
     return this._unitRegistry
       .getByTile(tile)
-      .some((tileUnit: Unit): boolean => tileUnit.player() !== player);
+      .some(
+        (tileUnit: Unit): boolean =>
+          tileUnit.player() !== player &&
+          isSeenBy(tileUnit, player, this._ruleRegistry)
+      );
   }
 
   /**
