@@ -29,6 +29,7 @@ import created from '@civ-clone/civ1-unit/Rules/Unit/created';
 import { expect } from 'chai';
 import moved from '@civ-clone/civ1-unit/Rules/Unit/moved';
 import movementCost from '@civ-clone/civ1-unit/Rules/Unit/movementCost';
+import { Seen } from '@civ-clone/base-unit-seen/Rules/Seen';
 import simpleRLELoader from '@civ-clone/simple-world-generator/tests/lib/simpleRLELoader';
 import unitYield from '@civ-clone/civ1-unit/Rules/Unit/yield';
 import validateMove from '@civ-clone/civ1-unit/Rules/Unit/validateMove';
@@ -563,6 +564,34 @@ describe('BasePathFinder', () => {
       );
 
       expect(path).to.deep.equal(detour);
+    });
+
+    it('should go past one the rules hide from the player, which a detour would give away', async () => {
+      const owner = new Player(ruleRegistry),
+        // Only to somebody who has found it.
+        hidden = (found: boolean) =>
+          new Seen(
+            new Criterion((unit: Unit) => unit.player() === owner),
+            new Effect(() => found)
+          ),
+        routeWhen = async (found: boolean) => {
+          const rule = hidden(found);
+
+          ruleRegistry.register(rule);
+
+          try {
+            return await routeWith((world, units) =>
+              units.register(
+                new Warrior(null, owner, world.get(4, 1), ruleRegistry)
+              )
+            );
+          } finally {
+            ruleRegistry.unregister(rule);
+          }
+        };
+
+      expect(await routeWhen(true)).to.deep.equal(detour);
+      expect(await routeWhen(false)).to.not.deep.equal(detour);
     });
 
     it('should go around another player’s city', async () => {

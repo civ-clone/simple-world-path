@@ -46,6 +46,9 @@ export declare class BasePathFinder
    * would stop there (an aircraft sent home past a rival city stopped short and
    * ran out of fuel, civ-clone/web-renderer#357). The destination is exempt,
    * so a route can still lead to something to attack, trade with or visit.
+   *
+   * Not for a unit the rules hide from the player (`Seen`: a submarine nobody
+   * has found): a route that went round it would show that it was there.
    */
   private isHeldByAnotherPlayer;
   /**

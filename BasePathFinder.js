@@ -13,6 +13,7 @@ const MovementCost_1 = require("@civ-clone/core-unit/Rules/MovementCost");
 const Path_1 = require("@civ-clone/core-world-path/Path");
 const RouteKnowledge_1 = require("./Rules/RouteKnowledge");
 const RouteStep_1 = require("./RouteStep");
+const seen_1 = require("@civ-clone/base-unit-seen/lib/seen");
 /**
  * A total cost as a whole number of millionths, which is what routes are
  * compared by. A road step costs 1/3, and six of them sum to
@@ -105,6 +106,9 @@ class BasePathFinder extends PathFinder_1.PathFinder {
      * would stop there (an aircraft sent home past a rival city stopped short and
      * ran out of fuel, civ-clone/web-renderer#357). The destination is exempt,
      * so a route can still lead to something to attack, trade with or visit.
+     *
+     * Not for a unit the rules hide from the player (`Seen`: a submarine nobody
+     * has found): a route that went round it would show that it was there.
      */
     isHeldByAnotherPlayer(tile) {
         const player = this.unit().player(), city = this._cityRegistry.getByTile(tile);
@@ -113,7 +117,8 @@ class BasePathFinder extends PathFinder_1.PathFinder {
         }
         return this._unitRegistry
             .getByTile(tile)
-            .some((tileUnit) => tileUnit.player() !== player);
+            .some((tileUnit) => tileUnit.player() !== player &&
+            (0, seen_1.isSeenBy)(tileUnit, player, this._ruleRegistry));
     }
     /**
      * Whether an `Impassable` rule says a route can't pass through `tile` from
